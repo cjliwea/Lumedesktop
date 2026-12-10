@@ -24,8 +24,19 @@ foreach ($bits in $bitsList) {
     $machine = if ($bits -eq '32') { 'x86' } else { 'x64' }
     $testing = if ($IncludeVerification) { 'ON' } else { 'OFF' }
     $targets = if ($IncludeVerification) { 'LumeMinimizeHost lume-minimize-animation-runtime-test' } else { 'LumeMinimizeHost' }
-    $command = '""{0}" {1} >nul && set "VSLANG=1033" && cmake -S "{2}" -B "{3}" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTING={4} && cmake --build "{3}" --target {5} --parallel 2"' -f $vcvars,$machine,$source,$build,$testing,$targets
-    & $env:COMSPEC /d /s /c $command *> $buildLog
+    New-Item -ItemType Directory -Force -Path $build | Out-Null
+    $bat = Join-Path $build "run-build-$bits.bat"
+    $lines = @(
+        '@echo off',
+        ('call "{0}" {1}' -f $vcvars, $machine),
+        'if errorlevel 1 exit /b 1',
+        'set "VSLANG=1033"',
+        ('cmake -S "{0}" -B "{1}" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTING={2}' -f $source, $build, $testing),
+        'if errorlevel 1 exit /b 1',
+        ('cmake --build "{0}" --target {1} --parallel 2' -f $build, $targets)
+    )
+    Set-Content -LiteralPath $bat -Value $lines -Encoding ASCII
+    & $env:COMSPEC /d /c $bat *> $buildLog
     if ($LASTEXITCODE -ne 0) {
         Get-Content -LiteralPath $buildLog -Tail 50
         throw "Minimize animation $bits-bit build failed. Full log: $buildLog"
