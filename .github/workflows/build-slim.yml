@@ -1,0 +1,59 @@
+name: build-slim
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Drop music visualizer assets
+        shell: pwsh
+        run: Remove-Item "native-rebuild/ui/music-visualizers" -Recurse -Force -ErrorAction SilentlyContinue
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure
+        shell: cmd
+        working-directory: native-rebuild
+        run: chcp 65001 && cmake --preset windows-release
+
+      - name: Build shell and helpers
+        shell: cmd
+        working-directory: native-rebuild
+        run: cmake --build --preset windows-release --target LumeShell LumeLauncher LumeIconHost
+
+      - name: Fetch mpv runtime
+        shell: pwsh
+        run: |
+          $out = "build-artifacts/native-rebuild/release/wallpaper-runtime"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest" -Headers @{ "User-Agent" = "lume-build" }
+          $asset = $rel.assets | Where-Object { $_.name -match '^mpv-x86_64-\d{8}-git-.*\.7z$' } | Select-Object -First 1
+          if (-not $asset) { throw "mpv asset not found" }
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "$env:RUNNER_TEMP\mpv.7z"
+          & 7z.exe x "$env:RUNNER_TEMP\mpv.7z" "-o$env:RUNNER_TEMP\mpv" -y | Out-Null
+          $exe = Get-ChildItem "$env:RUNNER_TEMP\mpv" -Recurse -Filter mpv.exe | Select-Object -First 1
+          Copy-Item $exe.FullName $out -Force
+          $d3d = Get-ChildItem "$env:RUNNER_TEMP\mpv" -Recurse -Filter d3dcompiler_43.dll | Select-Object -First 1
+          if ($d3d) { Copy-Item $d3d.FullName $out -Force }
+
+      - name: Drop music host
+        shell: pwsh
+        run: Remove-Item "build-artifacts/native-rebuild/release/LumeMusicHost.exe" -Force -ErrorAction SilentlyContinue
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lume-slim-win64
+          path: build-artifacts/native-rebuild/release
+          if-no-files-found: error
+          compression-level: 6
