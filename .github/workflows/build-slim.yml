@@ -27,7 +27,7 @@ jobs:
         working-directory: native-rebuild
         run: |
           if not exist D:\a\pwsh7 mklink /J D:\a\pwsh7 "C:\Program Files\PowerShell\7"
-          chcp 65001 && cmake --preset windows-release -DLUME_MINIMIZE_POWERSHELL=D:/a/pwsh7/pwsh.exe
+          chcp 65001 && cmake --preset windows-release -DLUME_MINIMIZE_POWERSHELL=C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe
 
       - name: Build shell and helpers
         shell: cmd
