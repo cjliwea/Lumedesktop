@@ -32,7 +32,7 @@ jobs:
       - name: Build shell and helpers
         shell: cmd
         working-directory: native-rebuild
-        run: cmake --build --preset windows-release --target LumeShell LumeLauncher LumeIconHost
+        run: cmake --build --preset windows-release --target LumeShell LumeLauncher LumeIconHost LumeMusicHost
 
       - name: Fetch mpv runtime
         shell: pwsh
@@ -49,13 +49,32 @@ jobs:
           $d3d = Get-ChildItem "$env:RUNNER_TEMP\mpv" -Recurse -Filter d3dcompiler_43.dll | Select-Object -First 1
           if ($d3d) { Copy-Item $d3d.FullName $out -Force }
 
-      - name: Drop music host
+      - name: Stage runtime dist
         shell: pwsh
-        run: Remove-Item "build-artifacts/native-rebuild/release/LumeMusicHost.exe" -Force -ErrorAction SilentlyContinue
+        run: |
+          $rel = "build-artifacts/native-rebuild/release"
+          $dist = "dist"
+          New-Item -ItemType Directory -Force -Path $dist | Out-Null
+          $files = @(
+            "LumeShell.exe", "LumeLauncher.exe", "LumeIconHost.exe", "LumeMusicHost.exe",
+            "LumeMinimizeHost32.exe", "LumeMinimizeHost64.exe",
+            "LumeMinimizeHook32.dll", "LumeMinimizeHook64.dll",
+            "LumeGlass.dll", "WebView2Loader.dll",
+            "LumeMinimize.NOTICE.md", "LumeMinimize.SOURCES.md",
+            "WebView2-LICENSE.txt", "WebView2-NOTICE.txt", "LumeGlass.NOTICE"
+          )
+          foreach ($f in $files) {
+            if (Test-Path "$rel/$f") { Copy-Item "$rel/$f" $dist -Force }
+          }
+          foreach ($d in @("ui", "taskbar-runtime", "wallpaper-runtime")) {
+            if (Test-Path "$rel/$d") { Copy-Item "$rel/$d" "$dist/$d" -Recurse -Force }
+          }
+          Copy-Item "$rel/lume-mpv-stream.dll" "$dist/wallpaper-runtime/lume-mpv-stream.dll" -Force
+          Get-ChildItem $dist | Select-Object Name, Length | Format-Table -AutoSize
 
       - uses: actions/upload-artifact@v4
         with:
           name: lume-slim-win64
-          path: build-artifacts/native-rebuild/release
+          path: dist
           if-no-files-found: error
           compression-level: 6
